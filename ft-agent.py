@@ -70,7 +70,7 @@ class FlametowerAgent:
             "id": str(uuid.uuid4()),
             "machine_id": machine_id,
             "old_timestamp": last_found,
-            "new_timestamp": self.getCurrTime(self.config),
+            "new_timestamp": self.getCurrTime(),
         }
         return data
 

@@ -141,6 +141,11 @@ class FlametowerAgent:
 
     # command "register" - register this script to cronjob
     def registerCron(self, command:str = None):
+
+        if platform.system().upper() == "WINDOWS":
+            print("Error: Windows system not yet supported!", file=sys.stderr)
+            return
+
         user = getpass.getuser()
         cron = CronTab(user=user)
         virtualenv_path = "{}/{}".format(self.project_dir, self.config.get("virtualenv")) if self.config.get("virtualenv") else None
@@ -165,6 +170,11 @@ class FlametowerAgent:
 
     # command "remove" - remove this script from cronjob
     def removeCron(self):
+        
+        if platform.system().upper() == "WINDOWS":
+            print("Error: Windows system not yet supported!", file=sys.stderr)
+            return
+        
         user = getpass.getuser()
         cron = CronTab(user=user)
 

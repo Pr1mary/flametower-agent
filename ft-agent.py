@@ -14,12 +14,23 @@ from tinydb import TinyDB
 import uuid
 import argparse
 
+class Helper:
+
+    # print red colored text for error message
+    @staticmethod
+    def printErr(message:str, exception:Exception=None):
+        print("\033[1;31m", message, "\033[0m", file=sys.stderr)
+        if exception:
+            print("\f\033[31mException: ", exception, "\033[0m", file=sys.stderr)
 
 class FlametowerAgent:
 
     def __init__(self, project_dir:str, config:dict):
         self.config = config
         self.project_dir = project_dir
+
+    def checkOS(self, os_name:str):
+        return platform.system().upper() == os_name.upper()
 
     # get current time with timezone from config
     def getCurrTime(self):
@@ -120,7 +131,7 @@ class FlametowerAgent:
                 tinydb.truncate()
                 print("Old cache removed")
             except Exception as exc:
-                print("Found error when using cache data: ", exc)
+                Helper.printErr("Found error when using cache data: " + exc)
         
         # write uptime data to firestore
         print("Writing to firestore...")
@@ -142,8 +153,8 @@ class FlametowerAgent:
     # command "register" - register this script to cronjob
     def registerCron(self, command:str = None):
 
-        if platform.system().upper() == "WINDOWS":
-            print("Error: Windows system not yet supported!", file=sys.stderr)
+        if self.checkOS("WINDOWS"):
+            Helper.printErr("Windows system not yet supported!")
             return
 
         user = getpass.getuser()
@@ -171,8 +182,8 @@ class FlametowerAgent:
     # command "remove" - remove this script from cronjob
     def removeCron(self):
         
-        if platform.system().upper() == "WINDOWS":
-            print("Error: Windows system not yet supported!", file=sys.stderr)
+        if self.checkOS("WINDOWS"):
+            Helper.printErr("Windows system not yet supported!")
             return
         
         user = getpass.getuser()
@@ -191,19 +202,19 @@ def main():
         with open("{}/config.yml".format(project_dir), 'r') as stream:
             config.update(yaml.safe_load(stream))
     except:
-        print("Error: self.config.yml not found!", file=sys.stderr)
+        Helper.printErr("File config.yml not found!")
         return
     
-    parser = argparse.ArgumentParser(prog="flametower-agent", )
+    parser = argparse.ArgumentParser(prog="ft-agent", )
 
     parser.add_argument("-p", "--ping",
                         help="Send uptime data to flametower's firebase",
                         action="store_true")
     parser.add_argument("-r", "--register",
-                        help="Register cronjob for this script",
+                        help="Register cronjob for this script \033[1m(windows not supported)\033[0m",
                         action="store_true")
     parser.add_argument("-d", "--remove",
-                        help="Remove this script from cronjob",
+                        help="Remove this script from cronjob \033[1m(windows not supported)\033[0m",
                         action="store_true")
 
     args = parser.parse_args()
@@ -212,7 +223,7 @@ def main():
     elif args.register: ftagent.registerCron("-p")
     elif args.remove: ftagent.removeCron()
     else:
-        print("\033[31mUnknown Argument. Type -h or --help for help\033[0m")
+        Helper.printErr("Invalid Argument. Type -h or --help for help")
 
 if __name__ == "__main__":
     main()

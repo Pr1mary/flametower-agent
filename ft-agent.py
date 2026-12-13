@@ -183,7 +183,6 @@ class FlametowerAgent:
         
         print("Script has been removed from crontab")
 
-
 def main():
 
     project_dir = Path(__file__).absolute().parent
@@ -212,6 +211,8 @@ def main():
     if args.ping: ftagent.uptimePing()
     elif args.register: ftagent.registerCron("-p")
     elif args.remove: ftagent.removeCron()
+    else:
+        print("\033[31mUnknown Argument. Type -h or --help for help\033[0m")
 
 if __name__ == "__main__":
     main()

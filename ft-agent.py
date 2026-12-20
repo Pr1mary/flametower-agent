@@ -13,6 +13,8 @@ import platform
 from tinydb import TinyDB
 import uuid
 import argparse
+import sched
+import time
 
 class Helper:
 
@@ -23,11 +25,19 @@ class Helper:
         if exception:
             print("\f\033[31mException: ", exception, "\033[0m", file=sys.stderr)
 
+    # print bold text message
+    @staticmethod
+    def printBold(*message:str):
+        print("\033[1m", *message, "\033[0m")
+
 class FlametowerAgent:
 
-    def __init__(self, project_dir:str, config:dict):
+    def __init__(self, project_dir:str, config:dict, scheduler:sched.scheduler = None):
         self.config = config
         self.project_dir = project_dir
+        self.scheduler = scheduler
+        self.fb_app = None
+        self.fb_fs = None
 
     def checkOS(self, os_name:str):
         return platform.system().upper() == os_name.upper()
@@ -87,14 +97,16 @@ class FlametowerAgent:
 
     # command "ping" - write uptime data to firestore
     def uptimePing(self):
-        # setup firebase creds
-        firebase_creds = "{}/{}".format(self.project_dir, self.config.get("firebase_creds"))
-        if not Path(firebase_creds).exists():
-            print("Firebase credentials not found!")
-            return
-        cred = credentials.Certificate(firebase_creds)
-        app = firebase_admin.initialize_app(cred)
-        db = firestore.client(app)
+
+        if self.fb_app == None and self.fb_fs == None:
+            # setup firebase creds
+            firebase_creds = "{}/{}".format(self.project_dir, self.config.get("firebase_creds"))
+            if not Path(firebase_creds).exists():
+                print("Firebase credentials not found!")
+                return
+            cred = credentials.Certificate(firebase_creds)
+            self.fb_app = firebase_admin.initialize_app(cred)
+            self.fb_fs = firestore.client(self.fb_app)
 
         print("--- Start write uptime data ---")
 
@@ -125,7 +137,7 @@ class FlametowerAgent:
                 time_diff = (uptime_data.get("last_update") - last_update).total_seconds()
                 if time_diff > (interval * 60) + 30:
                     downtime_data = self.downtimeData(machine_id, last_update)
-                    db.collection("machine-downtime").document(downtime_data.get("id")).set(downtime_data)
+                    self.fb_fs.collection("machine-downtime").document(downtime_data.get("id")).set(downtime_data)
                 
                 # remove old data
                 tinydb.truncate()
@@ -135,7 +147,7 @@ class FlametowerAgent:
         
         # write uptime data to firestore
         print("Writing to firestore...")
-        db.collection("machine-uptime").document(machine_id).set(uptime_data)
+        self.fb_fs.collection("machine-uptime").document(machine_id).set(uptime_data)
         print("Write to firestore done")
 
         # reformat unsupported value so it can be write as json
@@ -154,7 +166,7 @@ class FlametowerAgent:
     def registerCron(self, command:str = None):
 
         if self.checkOS("WINDOWS"):
-            Helper.printErr("Windows system not yet supported!")
+            Helper.printErr("Windows system not supported!")
             return
 
         user = getpass.getuser()
@@ -183,7 +195,7 @@ class FlametowerAgent:
     def removeCron(self):
         
         if self.checkOS("WINDOWS"):
-            Helper.printErr("Windows system not yet supported!")
+            Helper.printErr("Windows system not supported!")
             return
         
         user = getpass.getuser()
@@ -193,6 +205,30 @@ class FlametowerAgent:
         cron.write()
         
         print("Script has been removed from crontab")
+
+    # command "serve" - start script as scheduler server
+    def server(self):
+
+        Helper.printBold("Server starting")
+        delay_min = self.config.get("interval_minutes")
+
+        try:
+            self.uptimePing()
+            while True:
+                self.scheduler.enter(delay_min*60, 1, self.uptimePing)
+                self.scheduler.run()
+        except KeyboardInterrupt as keyExc:
+            for job in self.scheduler.queue:
+                print(job)
+                self.scheduler.cancel(job)
+
+            if not self.scheduler.empty():
+                raise "Failed cancelling all jobs"
+            
+            Helper.printErr("Server has been stopped by user")
+        except Exception as exc:
+            Helper.printErr("Scheduler server error", exc)
+
 
 def main():
 
@@ -211,24 +247,31 @@ def main():
     parser.add_argument("-p", "--ping",
                         help="Send uptime data to flametower's firebase",
                         action="store_true")
+    parser.add_argument("-s", "--serve",
+                        help="Start flametower-agent scheduler server",
+                        action="store_true")
     parser.add_argument("-r", "--register",
-                        help="Register cronjob for this script \033[1m(windows not supported)\033[0m",
+                        help="Register this script to system cronjob \033[1m(windows not supported)\033[0m",
                         action="store_true")
     parser.add_argument("-d", "--remove",
-                        help="Remove this script from cronjob \033[1m(windows not supported)\033[0m",
+                        help="Remove this script from system cronjob \033[1m(windows not supported)\033[0m",
                         action="store_true")
+
 
     try:
         args = parser.parse_args()
-        ftagent = FlametowerAgent(project_dir, config)
+        scheduler = sched.scheduler(time.time, time.sleep)
+        ftagent = FlametowerAgent(project_dir, config, scheduler)
         if args.ping: ftagent.uptimePing()
         elif args.register: ftagent.registerCron("-p")
         elif args.remove: ftagent.removeCron()
+        elif args.serve: ftagent.server()
         else:
             raise Exception("empty arguments")
     except Exception as exc:
         Helper.printErr(f"Error: {exc}")
         Helper.printErr("Type -h or --help for help")
+
 
 if __name__ == "__main__":
     main()

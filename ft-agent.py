@@ -205,7 +205,8 @@ def main():
         Helper.printErr("File config.yml not found!")
         return
     
-    parser = argparse.ArgumentParser(prog="ft-agent", )
+    parser = argparse.ArgumentParser(prog="ft-agent",
+                                     exit_on_error=False,)
 
     parser.add_argument("-p", "--ping",
                         help="Send uptime data to flametower's firebase",
@@ -217,13 +218,17 @@ def main():
                         help="Remove this script from cronjob \033[1m(windows not supported)\033[0m",
                         action="store_true")
 
-    args = parser.parse_args()
-    ftagent = FlametowerAgent(project_dir, config)
-    if args.ping: ftagent.uptimePing()
-    elif args.register: ftagent.registerCron("-p")
-    elif args.remove: ftagent.removeCron()
-    else:
-        Helper.printErr("Invalid Argument. Type -h or --help for help")
+    try:
+        args = parser.parse_args()
+        ftagent = FlametowerAgent(project_dir, config)
+        if args.ping: ftagent.uptimePing()
+        elif args.register: ftagent.registerCron("-p")
+        elif args.remove: ftagent.removeCron()
+        else:
+            raise Exception("empty arguments")
+    except Exception as exc:
+        Helper.printErr(f"Error: {exc}")
+        Helper.printErr("Type -h or --help for help")
 
 if __name__ == "__main__":
     main()

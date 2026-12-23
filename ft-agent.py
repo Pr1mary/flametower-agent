@@ -176,8 +176,14 @@ class FlametowerAgent:
             Helper.printErr("Windows system not supported!")
             return
 
+        proj_name = "flametower-agent"
         user = getpass.getuser()
         cron = CronTab(user=user)
+
+        if sum(1 for _ in cron.find_comment(proj_name)) > 0:
+            Helper.printErr("Crontab job already exists")
+            return
+
         virtualenv_path = "{}/{}".format(self.project_dir, self.config.get("virtualenv")) if self.config.get("virtualenv") else None
 
         if virtualenv_path and Path(virtualenv_path).exists():
@@ -192,7 +198,7 @@ class FlametowerAgent:
                 command,
                 Path("log.txt").absolute())
 
-        job = cron.new(command=command, comment="project-uptime")
+        job = cron.new(command=command, comment=proj_name)
         job.minute.every(int(self.config.get("interval_minutes")))
         cron.write()
 
@@ -205,10 +211,11 @@ class FlametowerAgent:
             Helper.printErr("Windows system not supported!")
             return
         
+        proj_name = "flametower-agent"
         user = getpass.getuser()
         cron = CronTab(user=user)
 
-        cron.remove_all(comment="project-uptime")
+        cron.remove_all(comment=proj_name)
         cron.write()
         
         print("Script has been removed from crontab")

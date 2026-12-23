@@ -15,6 +15,7 @@ import uuid
 import argparse
 import sched
 import time
+from dataclasses import dataclass
 
 class Helper:
 
@@ -29,6 +30,12 @@ class Helper:
     @staticmethod
     def printBold(*message:str):
         print("\033[1m", *message, "\033[0m")
+
+@dataclass
+class ArgModel:
+    short_name: str
+    long_name: str
+    desc: str
 
 class FlametowerAgent:
 
@@ -242,32 +249,30 @@ def main():
         return
     
     parser = argparse.ArgumentParser(prog="ft-agent",
-                                     exit_on_error=False,)
+                                     exit_on_error=False,
+                                     description="Uptime agent for Flametower uptime monitoring app. If argument not given, will start as server mode by default.")
 
-    parser.add_argument("-p", "--ping",
-                        help="Send uptime data to flametower's firebase",
-                        action="store_true")
-    parser.add_argument("-s", "--serve",
-                        help="Start flametower-agent scheduler server",
-                        action="store_true")
-    parser.add_argument("-r", "--register",
-                        help="Register this script to system cronjob \033[1m(windows not supported)\033[0m",
-                        action="store_true")
-    parser.add_argument("-d", "--remove",
-                        help="Remove this script from system cronjob \033[1m(windows not supported)\033[0m",
-                        action="store_true")
-
+    args_dict = {
+        "ping": ArgModel("-p", "--ping", "Send uptime data to flametower's firebase"),
+        "server": ArgModel("-s", "--serve", "Start server mode of flametower-agent"),
+        "register": ArgModel("-r", "--register", "Register this script to system cronjob \033[1m(windows not supported)\033[0m"),
+        "remove": ArgModel("-d", "--remove", "Remove this script from system cronjob \033[1m(windows not supported)\033[0m"),
+    }
+    for raw_arg in args_dict.values():
+        parser.add_argument(raw_arg.short_name, raw_arg.long_name,
+                            help=raw_arg.desc,
+                            action="store_true")
 
     try:
         args = parser.parse_args()
         scheduler = sched.scheduler(time.time, time.sleep)
         ftagent = FlametowerAgent(project_dir, config, scheduler)
         if args.ping: ftagent.uptimePing()
-        elif args.register: ftagent.registerCron("-p")
+        elif args.register: ftagent.registerCron(args_dict.get("ping").short_name)
         elif args.remove: ftagent.removeCron()
         elif args.serve: ftagent.server()
         else:
-            raise Exception("empty arguments")
+            ftagent.server()
     except Exception as exc:
         Helper.printErr(f"Error: {exc}")
         Helper.printErr("Type -h or --help for help")

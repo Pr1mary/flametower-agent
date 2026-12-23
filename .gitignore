@@ -214,6 +214,7 @@ __marimo__/
 
 # cred directory
 creds/
+.creds/
 
 # project log
 log.txt
